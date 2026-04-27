@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>雾霾探测APP</title>
+  <!-- 引入 ECharts CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    /* ========== 全局重置与 REM 适配基础 ========== */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; font-family: "PingFang SC", "Helvetica Neue", sans-serif; background: #f0f4f8; }
+
+    /* ========== 布局容器 ========== */
+    .app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      padding: 0.2rem 0.24rem 0.3rem;
+    }
+
+    /* ========== Header 定位区域 ========== */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.24rem 0.28rem;
+      background: white;
+      border-radius: 0.2rem;
+      box-shadow: 0 0.04rem 0.12rem rgba(0,0,0,0.05);
+      margin-bottom: 0.2rem;
+    }
+    .location-left {
+      display: flex;
+      align-items: center;
+      gap: 0.12rem;
+    }
+    .location-icon {
+      width: 0.36rem; height: 0.36rem;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007AFF'%3E%3Cpath d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E") no-repeat center/contain;
+    }
+    .city-name {
+      font-size: 0.32rem;
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .update-time {
+      font-size: 0.22rem;
+      color: #64748b;
+    }
+
+    /* ========== 卡片通用样式 ========== */
+    .card {
+      background: white;
+      border-radius: 0.2rem;
+      padding: 0.28rem;
+      box-shadow: 0 0.04rem 0.12rem rgba(0,0,0,0.05);
+      margin-bottom: 0.2rem;
+    }
+    .card-title {
+      font-size: 0.26rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 0.16rem;
+      border-left: 0.06rem solid #007AFF;
+      padding-left: 0.16rem;
+    }
+
+    /* ========== 天气实况卡片 ========== */
+    .weather-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .temperature {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1;
+    }
+    .weather-info {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.08rem;
+      font-size: 0.26rem;
+      color: #475569;
+    }
+    .humidity {
+      font-size: 0.24rem;
+      color: #64748b;
+    }
+    .weather-icon {
+      width: 0.8rem; height: 0.8rem;
+      background: no-repeat center/contain;
+    }
+
+    /* ========== AQI 卡片 ========== */
+    .aqi-number {
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .aqi-label {
+      font-size: 0.24rem;
+      margin-left: 0.08rem;
+    }
+    .aqi-detail {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 0.16rem;
+      font-size: 0.24rem;
+      color: #475569;
+    }
+    .aqi-detail span {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .advice {
+      margin-top: 0.12rem;
+      font-size: 0.22rem;
+      color: #ef4444;
+      font-weight: 500;
+    }
+
+    /* ========== 图表卡片 ========== */
+    #chart-container {
+      width: 100%;
+      height: 3.8rem;
+    }
+
+    /* ========== 错误提示 ========== */
+    .error {
+      color: #ef4444;
+      font-size: 0.24rem;
+      text-align: center;
+      margin-top: 0.2rem;
+    }
+
+    /* ========== REM 动态适配脚本 ========== */
+    /* 以 iPhone 6/7/8 宽度375px为基准，1rem = 100px (设计稿中100px=1rem) */
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Header 定位区 -->
+    <header class="header">
+      <div class="location-left">
+        <div class="location-icon"></div>
+        <span class="city-name" id="cityDisplay">定位中...</span>
+      </div>
+      <span class="update-time" id="updateTime">--</span>
+    </header>
+
+    <!-- 天气实况卡片 -->
+    <section class="card" id="weatherCard" style="display: none;">
+      <div class="card-title">🌤️ 天气实况</div>
+      <div class="weather-row">
+        <div>
+          <div class="temperature" id="tempDisplay">--°</div>
+          <div class="humidity" id="humidityDisplay">湿度 --%</div>
+        </div>
+        <div class="weather-info">
+          <span id="weatherText">--</span>
+          <span id="windDisplay">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 空气质量AQI卡片 -->
+    <section class="card" id="aqiCard" style="display: none;">
+      <div class="card-title">🍃 空气质量 AQI</div>
+      <div>
+        <span class="aqi-number" id="aqiNumber">--</span>
+        <span class="aqi-label" id="aqiLevel">--</span>
+      </div>
+      <div class="aqi-detail">
+        <span>PM2.5 <strong id="pm25">--</strong></span>
+        <span>PM10 <strong id="pm10">--</strong></span>
+        <span>NO₂ <strong id="no2">--</strong></span>
+      </div>
+      <div class="advice" id="adviceText"></div>
+    </section>
+
+    <!-- 温湿度折线图 -->
+    <section class="card" id="chartCard">
+      <div class="card-title">📈 温湿度趋势（模拟历史数据）</div>
+      <div id="chart-container"></div>
+    </section>
+
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+  <script>
+    (function() {
+      // ==================== 配置项 ====================
+      // ！！！请替换为你自己的和风天气 KEY（免费注册：https://console.qweather.com）！！！
+      const QWEATHER_KEY = '2f216b8c7881420fb931738393c244d3';
+      
+      // 如果必须使用百度天气API，替换此处为后端代理地址（因为百度API有跨域限制）
+      // 示例：const PROXY_URL = '/api/baidu-weather?city=北京';
+      // 本示例采用和风天气继续保证可直接运行。
+
+      // ==================== REM 适配 ====================
+      function setRootFontSize() {
+        const designWidth = 375; // 设计稿宽度
+        const baseSize = 100;    // 1rem = 100px
+        const scale = document.documentElement.clientWidth / designWidth;
+        document.documentElement.style.fontSize = (baseSize * scale) + 'px';
+      }
+      window.addEventListener('resize', setRootFontSize);
+      setRootFontSize();
+
+      // ==================== DOM 元素 ====================
+      const cityDisplay = document.getElementById('cityDisplay');
+      const updateTime = document.getElementById('updateTime');
+      const weatherCard = document.getElementById('weatherCard');
+      const aqiCard = document.getElementById('aqiCard');
+      const tempDisplay = document.getElementById('tempDisplay');
+      const humidityDisplay = document.getElementById('humidityDisplay');
+      const weatherText = document.getElementById('weatherText');
+      const windDisplay = document.getElementById('windDisplay');
+      const aqiNumber = document.getElementById('aqiNumber');
+      const aqiLevel = document.getElementById('aqiLevel');
+      const pm25 = document.getElementById('pm25');
+      const pm10 = document.getElementById('pm10');
+      const no2 = document.getElementById('no2');
+      const adviceText = document.getElementById('adviceText');
+      const errorMsg = document.getElementById('errorMsg');
+
+      // ==================== 工具函数 ====================
+      function showError(text) {
+        errorMsg.textContent = text;
+        errorMsg.style.display = 'block';
+      }
+      function clearError() {
+        errorMsg.textContent = '';
+        errorMsg.style.display = 'none';
+      }
+      function formatTime(date) {
+        return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')} ${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
+      }
+      // 根据AQI数值返回等级和颜色
+      function getAqiInfo(aqi) {
+        if (aqi <= 50) return { level: '优', color: '#00e400' };
+        if (aqi <= 100) return { level: '良', color: '#ffff00' };
+        if (aqi <= 150) return { level: '轻度污染', color: '#ff7e00' };
+        if (aqi <= 200) return { level: '中度污染', color: '#ff0000' };
+        if (aqi <= 300) return { level: '重度污染', color: '#99004c' };
+        return { level: '严重污染', color: '#7e0023' };
+      }
+
+      // ==================== 定位与城市获取 ====================
+      function getPosition() {
+        return new Promise((resolve, reject) => {
+          if (!navigator.geolocation) {
+            reject(new Error('浏览器不支持地理位置'));
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+            (err) => reject(err),
+            { enableHighAccuracy: true, timeout: 8000 }
+          );
+        });
+      }
+
+      // 通过和风天气GeoAPI根据坐标获取城市名（支持CORS）
+      async function fetchCityByCoords(lat, lon) {
+        const url = `https://geoapi.qweather.com/v2/city/lookup?location=${lon},${lat}&key=${QWEATHER_KEY}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === '200' && data.location && data.location.length > 0) {
+          const loc = data.location[0];
+          // 优先显示区/县，若无则显示市
+          return loc.name || loc.adm2 || '未知城市';
+        } else {
+          throw new Error('获取城市失败');
+        }
+      }
+
+      // ==================== 天气与AQI数据获取 ====================
+      async function fetchWeather(cityName) {
+        // 第一步：获取城市ID
+        const cityUrl = `https://geoapi.qweather.com/v2/city/lookup?location=${encodeURIComponent(cityName)}&key=${QWEATHER_KEY}`;
+        const cityRes = await fetch(cityUrl);
+        const cityData = await cityRes.json();
+        if (cityData.code !== '200' || !cityData.location || cityData.location.length === 0) {
+          throw new Error('城市查询失败');
+        }
+        const locationId = cityData.location[0].id;
+
+        // 第二步：并行请求实时天气和空气质量
+        const [weatherRes, airRes] = await Promise.all([
+          fetch(`https://devapi.qweather.com/v7/weather/now?location=${locationId}&key=${QWEATHER_KEY}`),
+          fetch(`https://devapi.qweather.com/v7/air/now?location=${locationId}&key=${QWEATHER_KEY}`)
+        ]);
+        const weatherData = await weatherRes.json();
+        const airData = await airRes.json();
+
+        if (weatherData.code !== '200' || airData.code !== '200') {
+          throw new Error('天气数据获取失败');
+        }
+        return {
+          weather: weatherData.now,
+          air: airData.now
+        };
+      }
+
+      // 模拟历史温湿度数据（可扩展为从API获取7天预报）
+      function generateMockHistory() {
+        const hours = ['10:00','11:00','12:00','13:00','14:00','15:00','16:00'];
+        const temps = [18, 19, 20, 22, 21, 20, 19];
+        const humids = [65, 62, 60, 58, 60, 63, 66];
+        return { hours, temps, humids };
+      }
+
+      // 绘制图表
+      let chartInstance = null;
+      function renderChart() {
+        const container = document.getElementById('chart-container');
+        if (!container) return;
+        if (chartInstance) chartInstance.dispose();
+        chartInstance = echarts.init(container);
+
+        const { hours, temps, humids } = generateMockHistory();
+        const option = {
+          tooltip: { trigger: 'axis' },
+          legend: {
+            data: ['温度(℃)', '湿度(%)'],
+            top: 5,
+            textStyle: { fontSize: 12 }
+          },
+          grid: {
+            left: '3%',
+            right: '4%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'category',
+            boundaryGap: false,
+            data: hours,
+            axisLabel: { fontSize: 10 }
+          },
+          yAxis: [
+            {
+              type: 'value',
+              name: '温度',
+              axisLabel: { formatter: '{value}℃', fontSize: 10 }
+            },
+            {
+              type: 'value',
+              name: '湿度',
+              axisLabel: { formatter: '{value}%', fontSize: 10 }
+            }
+          ],
+          series: [
+            {
+              name: '温度(℃)',
+              type: 'line',
+              data: temps,
+              smooth: true,
+              color: '#007AFF',
+              symbol: 'circle',
+              symbolSize: 6,
+            },
+            {
+              name: '湿度(%)',
+              type: 'line',
+              yAxisIndex: 1,
+              data: humids,
+              smooth: true,
+              color: '#FF9500',
+              symbol: 'circle',
+              symbolSize: 6,
+            }
+          ]
+        };
+        chartInstance.setOption(option);
+        // 监听窗口大小变化重绘
+        window.addEventListener('resize', () => chartInstance?.resize());
+      }
+
+      // ==================== 主流程 ====================
+      async function main() {
+        try {
+          clearError();
+          cityDisplay.textContent = '定位中...';
+
+          // 1. 获取GPS坐标
+          const { lat, lon } = await getPosition();
+          
+          // 2. 逆地理编码 -> 城市名
+          const city = await fetchCityByCoords(lat, lon);
+          cityDisplay.textContent = city;
+
+          // 3. 模拟保存到服务器（实际项目改用fetch POST到后端）
+          try {
+            // 示例：将城市名发送到后端（需替换为实际接口）
+            // await fetch('/api/save-city', { method: 'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({city}) });
+            console.log(`[模拟保存] 城市 ${city} 已提交至服务器`);
+            // 同时存到 localStorage
+            localStorage.setItem('lastCity', city);
+          } catch (e) {
+            console.warn('服务器保存失败，仅本地存储', e);
+          }
+
+          // 4. 获取天气和空气质量
+          const { weather, air } = await fetchWeather(city);
+          updateTime.textContent = '更新 ' + formatTime(new Date());
+
+          // 5. 渲染天气卡片
+          tempDisplay.textContent = weather.temp + '°';
+          humidityDisplay.textContent = '湿度 ' + weather.humidity + '%';
+          weatherText.textContent = weather.text;
+          windDisplay.textContent = weather.windDir + ' ' + weather.windScale + '级';
+          weatherCard.style.display = 'block';
+
+          // 6. 渲染AQI卡片
+          const aqiVal = parseInt(air.aqi);
+          const aqiInfo = getAqiInfo(aqiVal);
+          aqiNumber.textContent = air.aqi;
+          aqiNumber.style.color = aqiInfo.color;
+          aqiLevel.textContent = aqiInfo.level;
+          aqiLevel.style.color = aqiInfo.color;
+          pm25.textContent = air.pm2p5 || '--';
+          pm10.textContent = air.pm10 || '--';
+          no2.textContent = air.no2 || '--';
+          // 生成健康建议
+          if (aqiVal <= 50) adviceText.textContent = '空气质量令人满意，基本无空气污染，各类人群可正常活动。';
+          else if (aqiVal <= 100) adviceText.textContent = '空气质量可接受，某些污染物可能对极少数敏感人群有较弱影响。';
+          else if (aqiVal <= 150) adviceText.textContent = '敏感人群症状有轻度加剧，健康人群出现刺激症状，建议减少户外活动。';
+          else if (aqiVal <= 200) adviceText.textContent = '进一步加剧敏感人群症状，可能对健康人群心脏、呼吸系统有影响，避免长时间户外运动。';
+          else if (aqiVal <= 300) adviceText.textContent = '心脏病和肺病患者症状显著加剧，运动耐受力降低，健康人群普遍出现症状。';
+          else adviceText.textContent = '健康人群运动耐受力降低，有明显强烈症状，应避免外出。';
+          aqiCard.style.display = 'block';
+
+          // 7. 绘制图表
+          renderChart();
+
+        } catch (error) {
+          console.error(error);
+          showError('数据加载失败：' + (error.message || '请检查网络或API配置'));
+          // 尝试使用上次缓存城市
+          const cachedCity = localStorage.getItem('lastCity');
+          if (cachedCity) {
+            cityDisplay.textContent = cachedCity + '（缓存）';
+          } else {
+            cityDisplay.textContent = '定位失败';
+          }
+        }
+      }
+
+      // 启动
+      main();
+    })();
+  </script>
+</body>
+</html>
