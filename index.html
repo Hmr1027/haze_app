@@ -251,22 +251,45 @@
       }
 
       // ==================== 定位与城市获取 ====================
-      function getPosition() {
-        return new Promise((resolve, reject) => {
-          if (!navigator.geolocation) {
-            reject(new Error('浏览器不支持地理位置'));
-            return;
-          }
-          navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-            (err) => reject(err),
-            { enableHighAccuracy: true, timeout: 8000 }
-          );
-        });
-      }
+      // ==================== 定位逻辑：GPS优先，失败时用IP定位 ====================
 
-      // 通过和风天气GeoAPI根据坐标获取城市名（支持CORS）
-      async function fetchCityByCoords(lat, lon) {
+// 1. 尝试GPS定位（可能需要授权）
+function getPositionByGPS() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('浏览器不支持Geolocation'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      err => reject(err),
+      { enableHighAccuracy: false, timeout: 5000 } // 降低精度要求，加快速度
+    );
+  });
+}
+
+// 2. IP定位（无需授权，通过免费API获取城市名）
+async function getCityByIP() {
+  try {
+    // 使用 ipapi.co 免费服务（每天1000次，支持HTTPS）
+    const res = await fetch('https://ipapi.co/json/');
+    const data = await res.json();
+    if (data.city) {
+      return data.city; // 返回城市名，如 "Beijing"
+    }
+    // 备用：ip-api.com（无需key）
+    const res2 = await fetch('http://ip-api.com/json/'); // 注意：可能需要https
+    const data2 = await res2.json();
+    if (data2.city) return data2.city;
+    throw new Error('IP定位失败');
+  } catch (e) {
+    throw new Error('无法通过IP获取城市，请手动输入');
+  }
+}
+
+// 3. 根据坐标获取城市名（利用和风天气GeoAPI，已存在，保持不变）
+async function fetchCityByCoords(lat, lon) { 
+    async function fetchCityByCoords(lat, lon) {
         const url = `https://geoapi.qweather.com/v2/city/lookup?location=${lon},${lat}&key=${QWEATHER_KEY}`;
         const res = await fetch(url);
         const data = await res.json();
@@ -277,7 +300,30 @@
         } else {
           throw new Error('获取城市失败');
         }
-      }
+      }} // 保留原函数
+
+// 4. 综合定位入口：先GPS，失败则IP，再失败提示手动输入
+async function locateCity() {
+  // 尝试GPS
+  try {
+    const { lat, lon } = await getPositionByGPS();
+    const city = await fetchCityByCoords(lat, lon);
+    return city;
+  } catch (gpsErr) {
+    console.warn('GPS定位失败，尝试IP定位', gpsErr);
+    // 降级到IP定位
+    try {
+      const city = await getCityByIP();
+      return city;
+    } catch (ipErr) {
+      console.warn('IP定位也失败', ipErr);
+      throw new Error('自动定位失败，请手动输入城市');
+    }
+  }
+}
+
+      // 通过和风天气GeoAPI根据坐标获取城市名（支持CORS）
+      
 
       // ==================== 天气与AQI数据获取 ====================
       async function fetchWeather(cityName) {
